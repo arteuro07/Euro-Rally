@@ -1,0 +1,6 @@
+{
+  "name": "Euro Rally",
+  "description": "EURO RALLY BURKINA — jeu de course 3D arcade inspiré des paysages et de l'identité du Burkina Faso.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

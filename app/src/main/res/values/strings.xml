@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">Euro Rally</string>
+    <string name="brand_subtitle">BURKINA FASO · MOTORSPORT</string>
+    <string name="boot_title_line1">PRÉPARE-TOI</string>
+    <string name="boot_title_line2">À ROULER.</string>
+    <string name="boot_enter_garage">ENTRER DANS LE GARAGE</string>
+    <string name="boot_preparing">PRÉPARATION…</string>
+    <string name="garage_play">JOUER / COURIR</string>
+    <string name="garage_buy">ACHETER</string>
+    <string name="garage_locked">VERROUILLÉE</string>
+    <string name="garage_tab_style">STYLE</string>
+    <string name="garage_tab_upgrades">UPGRADES</string>
+    <string name="garage_tab_modes">MODES</string>
+    <string name="nav_settings">PARAMÈTRES</string>
+    <string name="nav_tracks">CIRCUITS</string>
+    <string name="nav_career">CARRIÈRE</string>
+    <string name="action_resume">REPRENDRE</string>
+    <string name="action_restart">RECOMMENCER</string>
+    <string name="action_garage">GARAGE</string>
+    <string name="action_next_race">COURSE SUIVANTE</string>
+    <string name="action_replay">REJOUER</string>
+    <string name="action_close">FERMER</string>
+    <string name="action_cancel">ANNULER</string>
+    <string name="action_confirm">CONFIRMER</string>
+    <string name="action_apply_track">VALIDER LE CIRCUIT</string>
+</resources>
