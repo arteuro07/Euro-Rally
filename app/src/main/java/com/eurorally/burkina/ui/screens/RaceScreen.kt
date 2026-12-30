@@ -1,5 +1,6 @@
 package com.eurorally.burkina.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.eurorally.burkina.data.AppScreen
 import com.eurorally.burkina.data.CarPaint
-import com.eurorally.burkina.data.GameCatalog
 import com.eurorally.burkina.engine.Renderer3D
 import com.eurorally.burkina.ui.AppUiState
 import com.eurorally.burkina.ui.GameViewModel
@@ -46,7 +46,6 @@ fun RaceScreen(
     state: AppUiState,
     viewModel: GameViewModel
 ) {
-    // Drive 60fps simulation frame loop
     LaunchedEffect(state.screen) {
         if (state.screen == AppScreen.RACE || state.screen == AppScreen.COUNTDOWN) {
             var lastNs = 0L
@@ -64,6 +63,8 @@ fun RaceScreen(
     val mode = state.selectedMode
     val isDrag = mode == "drag"
     val isDrift = mode == "drift"
+    val isAirTime = mode == "airtime"
+    val isSpeedTrap = mode == "speedtrap"
     val spec = viewModel.physics.stats.base
     val paint = state.garage.paints[spec.id] ?: CarPaint(color = spec.defaultColor)
     val frameTick = viewModel.renderFrameTick
@@ -91,11 +92,13 @@ fun RaceScreen(
                 particles = viewModel.particles,
                 cameraModeIndex = state.cameraMode.ordinal,
                 highQuality = state.settings.quality != "low",
-                elapsed = hud.elapsed
+                elapsed = hud.elapsed,
+                countdownValue = state.countdownValue,
+                launchZoneActive = hud.launchZoneActive
             )
         }
 
-        // Subtle atmospheric vignette
+        // Atmospheric vignette
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -118,7 +121,16 @@ fun RaceScreen(
             )
         }
 
-        // HUD Overlay inside safe drawing area
+        // Speed Trap radar white flash
+        if (state.radarFlash > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.White.copy(alpha = state.radarFlash * 0.52f))
+            )
+        }
+
+        // HUD Overlay
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -135,17 +147,25 @@ fun RaceScreen(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     HudMetricBox(
-                        label = if (isDrift) "SCORE" else "POSITION",
-                        value = if (isDrift) "${hud.driftScore}" else "${hud.rank}/${hud.totalCars}"
+                        label = when {
+                            isDrift -> "SCORE DRIFT"
+                            isAirTime -> "AIR TIME"
+                            isSpeedTrap -> "MAX KM/H"
+                            else -> "POSITION"
+                        },
+                        value = when {
+                            isDrift -> "${hud.driftScore}"
+                            isAirTime -> "%.1f S".format(hud.airTimeTotal)
+                            isSpeedTrap -> "${hud.radarSpeed.roundToInt()}"
+                            else -> "${hud.rank}/${hud.totalCars}"
+                        },
+                        valueColor = if (isAirTime && hud.isAirborne) RallyColors.Nitro else RallyColors.TextMain
                     )
-                    if (!isDrag && !isDrift) {
-                        HudMetricBox(
-                            label = "TOUR",
-                            value = "${hud.lap}/${hud.totalLaps}"
-                        )
+                    if (!isDrag && !isDrift && !isAirTime && !isSpeedTrap) {
+                        HudMetricBox(label = "TOUR", value = "${hud.lap}/${hud.totalLaps}")
                     }
                     HudMetricBox(
-                        label = if (isDrift) "TEMPS RESTANT" else "TEMPS",
+                        label = if (isDrift || isAirTime) "RESTANT" else "TEMPS",
                         value = hud.timeText
                     )
                     HudMetricBox(
@@ -155,34 +175,52 @@ fun RaceScreen(
                     )
                 }
 
-                // Center leader gap pill
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // Center leader gap pill + Circuit/Drag progress bar
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = RallyColors.Panel,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, RallyColors.BorderSubtle)
+                        border = BorderStroke(1.dp, RallyColors.BorderSubtle)
                     ) {
                         Text(
-                            text = if (isDrag) {
-                                "400 M · ${hud.dragDistance.toInt().coerceAtMost(400)} M"
-                            } else if (hud.rank == 1) {
-                                "EN TÊTE · +0.0 S"
-                            } else {
-                                "ÉCART 1ER · +%.1f S".format(hud.gapToLeader)
+                            text = when {
+                                isDrag -> "400 M · ${hud.dragDistance.toInt().coerceAtMost(400)} M"
+                                hud.targetText.isNotEmpty() -> hud.targetText
+                                hud.rank == 1 -> "EN TÊTE · +0.0 S"
+                                else -> "ÉCART 1ER · +%.1f S".format(hud.gapToLeader)
                             },
                             fontFamily = BarlowCondensed,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
                             color = RallyColors.Gold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    // Circuit / Drag progress bar
+                    Box(
+                        modifier = Modifier
+                            .width(156.dp)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0x55121822))
+                            .border(0.5.dp, Color(0x44FFFFFF), RoundedCornerShape(4.dp))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth((hud.progressPercent / 100f).coerceIn(0f, 1f))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(RallyColors.FlagGreen, RallyColors.Gold, RallyColors.PrimaryOrange)
+                                    )
+                                )
                         )
                     }
                     Text(
-                        text = "EURO RALLY · ${hud.modeLabel}",
+                        text = "EURO RALLY PRO · ${hud.modeLabel}",
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 8.sp,
-                        color = RallyColors.TextMain.copy(alpha = 0.85f),
-                        modifier = Modifier.padding(top = 2.dp)
+                        color = RallyColors.TextMain.copy(alpha = 0.85f)
                     )
                 }
 
@@ -192,7 +230,7 @@ fun RaceScreen(
                         onClick = { viewModel.cycleCamera() },
                         shape = RoundedCornerShape(10.dp),
                         color = RallyColors.Panel,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, RallyColors.BorderSubtle),
+                        border = BorderStroke(1.dp, RallyColors.BorderSubtle),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("hud_camera_button")
@@ -220,14 +258,14 @@ fun RaceScreen(
                 }
             }
 
-            // Drift combo or Drag shift feedback badge
+            // Drift combo badge
             if (isDrift && hud.isDrifting) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = RallyColors.PrimaryOrange.copy(alpha = 0.88f),
+                    color = RallyColors.PrimaryOrange.copy(alpha = 0.9f),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = 56.dp)
+                        .padding(top = 64.dp)
                 ) {
                     Text(
                         text = "DRIFT · COMBO ×%.1f".format(hud.driftCombo),
@@ -240,8 +278,33 @@ fun RaceScreen(
                 }
             }
 
+            // Live airborne jump badge
+            if (hud.isAirborne) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = RallyColors.Nitro.copy(alpha = 0.88f),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 64.dp)
+                ) {
+                    Text(
+                        text = "AIR TIME %.1f S !".format(hud.currentAirTime),
+                        fontFamily = BarlowCondensed,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                        color = Color(0xFF0A0F14),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            // Drag launch / shift feedback text
             if (isDrag && hud.dragTiming.isNotEmpty()) {
-                val col = if (hud.dragTiming.contains("PERFECT")) RallyColors.Success else RallyColors.Cash
+                val col = when {
+                    hud.dragTiming.contains("PERFECT") -> RallyColors.Success
+                    hud.dragTiming.contains("GOOD") -> RallyColors.Cash
+                    else -> RallyColors.Danger
+                }
                 Text(
                     text = hud.dragTiming,
                     fontFamily = BarlowCondensed,
@@ -250,23 +313,44 @@ fun RaceScreen(
                     color = col,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = 60.dp)
+                        .padding(top = 68.dp)
                 )
             }
 
-            // Countdown center banner
+            // Countdown center banner + Drag green launch zone meter
             if (state.screen == AppScreen.COUNTDOWN) {
-                Text(
-                    text = if (state.countdownValue > 0) "${state.countdownValue}" else "GO!",
-                    fontFamily = BarlowCondensed,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 104.sp,
-                    color = RallyColors.Gold,
-                    modifier = Modifier.align(Alignment.Center)
-                )
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (state.countdownValue > 0) "${state.countdownValue}" else "GO!",
+                        fontFamily = BarlowCondensed,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 98.sp,
+                        color = if (isDrag && hud.launchZoneActive) Color(0xFF22C55E) else RallyColors.Gold
+                    )
+                    if (isDrag) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (hud.launchZoneActive) Color(0xDD168348) else RallyColors.Panel,
+                            border = BorderStroke(1.5.dp, if (hud.launchZoneActive) Color(0xFF4ADE80) else RallyColors.Gold)
+                        ) {
+                            Text(
+                                text = if (hud.launchZoneActive) "ZONE VERTE · MAINTIENS GAZ !" else "PRÉPARE-TOI AU DÉPART…",
+                                fontFamily = BarlowCondensed,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
             }
 
-            // BOTTOM CENTER: Speedometer + RPM + Nitro bar
+            // BOTTOM CENTER: Drag Curved RPM Arc Gauge OR Standard Speedometer
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -274,118 +358,142 @@ fun RaceScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                // Nitro horizontal fill bar
-                Box(
-                    modifier = Modifier
-                        .width(126.dp)
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color(0x44FFFFFF))
-                ) {
+                if (isDrag) {
+                    DragRpmArcGauge(rpm = hud.rpm, gear = hud.gear, speedKmh = hud.speedKmh)
+                } else {
+                    // Nitro horizontal bar
                     Box(
                         modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth((hud.nitroPercent / 100f).coerceIn(0f, 1f))
-                            .background(Brush.horizontalGradient(listOf(RallyColors.Nitro, Color(0xFF7BEBFF))))
-                    )
-                }
-
-                Column(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(RallyColors.Panel)
-                        .border(1.dp, if (hud.nitroActive) RallyColors.Nitro else RallyColors.BorderGold, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 14.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "${hud.speedKmh.roundToInt()}",
-                            fontFamily = BarlowCondensed,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 34.sp,
-                            lineHeight = 32.sp,
-                            color = RallyColors.TextMain
-                        )
-                        Text(
-                            text = "KM/H",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 8.sp,
-                            color = RallyColors.Gold,
-                            modifier = Modifier.padding(bottom = 4.dp)
-                        )
-                    }
-                    Text(
-                        text = "${hud.gear} · ${hud.rpm.roundToInt()} RPM",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 9.sp,
-                        color = if (hud.rpm > 6300f) RallyColors.PrimaryOrange else RallyColors.TextMuted
-                    )
-                    // RPM fill line
-                    Box(
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .width(86.dp)
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color(0x33FFFFFF))
+                            .width(126.dp)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0x44FFFFFF))
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(((hud.rpm - 800f) / 6700f).coerceIn(0.05f, 1f))
-                                .background(if (hud.rpm > 6200f) RallyColors.PrimaryOrange else RallyColors.Gold)
+                                .fillMaxWidth((hud.nitroPercent / 100f).coerceIn(0f, 1f))
+                                .background(Brush.horizontalGradient(listOf(RallyColors.Nitro, Color(0xFF7BEBFF))))
                         )
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(RallyColors.Panel)
+                            .border(1.dp, if (hud.nitroActive) RallyColors.Nitro else RallyColors.BorderGold, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 14.dp, vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "${hud.speedKmh.roundToInt()}",
+                                fontFamily = BarlowCondensed,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 34.sp,
+                                lineHeight = 32.sp,
+                                color = RallyColors.TextMain
+                            )
+                            Text(
+                                text = "KM/H",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 8.sp,
+                                color = RallyColors.Gold,
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                        }
+                        Text(
+                            text = "${hud.gear} · ${hud.rpm.roundToInt()} RPM",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 9.sp,
+                            color = if (hud.rpm > 6300f) RallyColors.PrimaryOrange else RallyColors.TextMuted
+                        )
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .width(86.dp)
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(Color(0x33FFFFFF))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(((hud.rpm - 800f) / 6700f).coerceIn(0.05f, 1f))
+                                    .background(if (hud.rpm > 6200f) RallyColors.PrimaryOrange else RallyColors.Gold)
+                            )
+                        }
                     }
                 }
             }
 
             // BOTTOM LEFT: Steering buttons or Virtual Joystick
-            if (state.settings.controls == "joystick") {
-                VirtualJoystick(
-                    sensitivity = state.settings.sensitivity,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(bottom = 6.dp),
-                    onUpdate = { left, right, gas, brake ->
-                        viewModel.inputLeft = left
-                        viewModel.inputRight = right
-                        viewModel.inputGas = gas
-                        viewModel.inputBrake = brake
+            if (!isDrag) {
+                if (state.settings.controls == "joystick") {
+                    VirtualJoystick(
+                        sensitivity = state.settings.sensitivity,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(bottom = 6.dp),
+                        onUpdate = { left, right, gas, brake ->
+                            viewModel.inputLeft = left
+                            viewModel.inputRight = right
+                            viewModel.inputGas = gas
+                            viewModel.inputBrake = brake
+                        }
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        HoldControlCircle(
+                            size = 68.dp,
+                            bgColor = Color(0xAA11161F),
+                            borderColor = Color(0x88FFFFFF),
+                            pressed = leftPressed,
+                            tag = "control_left_button",
+                            onPressChange = { p -> leftPressed = p; viewModel.inputLeft = p }
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Gauche", tint = Color.White, modifier = Modifier.size(38.dp))
+                        }
+                        HoldControlCircle(
+                            size = 68.dp,
+                            bgColor = Color(0xAA11161F),
+                            borderColor = Color(0x88FFFFFF),
+                            pressed = rightPressed,
+                            tag = "control_right_button",
+                            onPressChange = { p -> rightPressed = p; viewModel.inputRight = p }
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Droite", tint = Color.White, modifier = Modifier.size(38.dp))
+                        }
                     }
-                )
+                }
             } else {
-                Row(
+                // In Drag mode, place big green/cyan Shift button on left thumb for rapid reflexes
+                val inPerfectShift = hud.rpm in 5750f..6450f
+                HoldControlCircle(
+                    size = 84.dp,
+                    bgColor = if (inPerfectShift) Color(0xEE16A34A) else Color(0xCC254566),
+                    borderColor = if (inPerfectShift) Color(0xFF86EFAC) else RallyColors.Nitro,
+                    pressed = shiftPressed,
+                    tag = "control_shift_button",
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(start = 10.dp, bottom = 8.dp),
+                    onPressChange = { p -> shiftPressed = p; viewModel.inputShift = p }
                 ) {
-                    HoldControlCircle(
-                        size = 68.dp,
-                        bgColor = Color(0xAA11161F),
-                        borderColor = Color(0x88FFFFFF),
-                        pressed = leftPressed,
-                        tag = "control_left_button",
-                        onPressChange = { p -> leftPressed = p; viewModel.inputLeft = p }
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Gauche", tint = Color.White, modifier = Modifier.size(38.dp))
-                    }
-                    HoldControlCircle(
-                        size = 68.dp,
-                        bgColor = Color(0xAA11161F),
-                        borderColor = Color(0x88FFFFFF),
-                        pressed = rightPressed,
-                        tag = "control_right_button",
-                        onPressChange = { p -> rightPressed = p; viewModel.inputRight = p }
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Droite", tint = Color.White, modifier = Modifier.size(38.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("SHIFT", fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Color.White)
+                        Text("V${hud.gear}", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = Color(0xFFE0F2FE))
                     }
                 }
             }
 
-            // BOTTOM RIGHT: Pedals (Brake, HB, Shift if drag, Gas, Nitro with circular ring)
+            // BOTTOM RIGHT: Pedals + Nitro ring
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -393,56 +501,44 @@ fun RaceScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
-                HoldControlCircle(
-                    size = 58.dp,
-                    bgColor = Color(0xCCA23C2D),
-                    borderColor = Color(0x99FFFFFF),
-                    pressed = brakePressed,
-                    tag = "control_brake_button",
-                    onPressChange = { p -> brakePressed = p; viewModel.inputBrake = p }
-                ) {
-                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Freiner", tint = Color.White, modifier = Modifier.size(32.dp))
-                }
-
-                HoldControlCircle(
-                    size = 54.dp,
-                    bgColor = Color(0xCC51452F),
-                    borderColor = Color(0x88E8B94E),
-                    pressed = handPressed,
-                    tag = "control_handbrake_button",
-                    onPressChange = { p -> handPressed = p; viewModel.inputHand = p }
-                ) {
-                    Text("HB", fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.White)
-                }
-
-                if (isDrag) {
+                if (!isDrag) {
                     HoldControlCircle(
                         size = 58.dp,
-                        bgColor = Color(0xCC3B5875),
-                        borderColor = RallyColors.Nitro,
-                        pressed = shiftPressed,
-                        tag = "control_shift_button",
-                        onPressChange = { p -> shiftPressed = p; viewModel.inputShift = p }
+                        bgColor = Color(0xCCA23C2D),
+                        borderColor = Color(0x99FFFFFF),
+                        pressed = brakePressed,
+                        tag = "control_brake_button",
+                        onPressChange = { p -> brakePressed = p; viewModel.inputBrake = p }
                     ) {
-                        Text("SHIFT", fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White)
+                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Freiner", tint = Color.White, modifier = Modifier.size(32.dp))
+                    }
+
+                    HoldControlCircle(
+                        size = 54.dp,
+                        bgColor = Color(0xCC51452F),
+                        borderColor = Color(0x88E8B94E),
+                        pressed = handPressed,
+                        tag = "control_handbrake_button",
+                        onPressChange = { p -> handPressed = p; viewModel.inputHand = p }
+                    ) {
+                        Text(if (isDrift) "DRIFT" else "HB", fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
                     }
                 }
 
                 HoldControlCircle(
-                    size = 68.dp,
+                    size = 72.dp,
                     bgColor = Color(0xE0D5A83C),
                     borderColor = Color(0xAAFFF1B8),
                     pressed = gasPressed,
                     tag = "control_gas_button",
                     onPressChange = { p -> gasPressed = p; viewModel.inputGas = p }
                 ) {
-                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Accélérer", tint = Color(0xFF17140B), modifier = Modifier.size(38.dp))
+                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Accélérer", tint = Color(0xFF17140B), modifier = Modifier.size(40.dp))
                 }
 
-                // Nitro button with circular charge ring
                 Box(contentAlignment = Alignment.Center) {
                     HoldControlCircle(
-                        size = 60.dp,
+                        size = 62.dp,
                         bgColor = Color(0xCC1E6F9A),
                         borderColor = Color(0x6677D6FF),
                         pressed = nitroPressed,
@@ -451,7 +547,7 @@ fun RaceScreen(
                     ) {
                         Icon(Icons.Filled.Bolt, contentDescription = "Nitro", tint = Color.White, modifier = Modifier.size(28.dp))
                     }
-                    Canvas(modifier = Modifier.size(62.dp)) {
+                    Canvas(modifier = Modifier.size(64.dp)) {
                         val sweep = 360f * (hud.nitroPercent / 100f).coerceIn(0f, 1f)
                         drawArc(
                             color = RallyColors.Nitro,
@@ -465,6 +561,55 @@ fun RaceScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DragRpmArcGauge(rpm: Float, gear: Int, speedKmh: Float) {
+    val pct = ((rpm - 1000f) / 6500f).coerceIn(0f, 1f)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(width = 166.dp, height = 104.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(RallyColors.Panel)
+            .border(1.dp, RallyColors.BorderSubtle, RoundedCornerShape(14.dp))
+            .padding(6.dp)
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val stroke = 11.dp.toPx()
+            val arcSize = Size(size.width - stroke * 1.4f, size.width - stroke * 1.4f)
+            val topLeft = Offset((size.width - arcSize.width) * 0.5f, 6.dp.toPx())
+            // Track background
+            drawArc(Color(0x33FFFFFF), 160f, 220f, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+            // Green sweet spot (PERFECT SHIFT zone ~5750-6450 RPM)
+            drawArc(Color(0xAA22C55E), 160f + 220f * 0.73f, 220f * 0.14f, false, topLeft, arcSize, style = Stroke(stroke))
+            // Redline zone
+            drawArc(Color(0xAAEF4444), 160f + 220f * 0.87f, 220f * 0.13f, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+            // Active RPM sweep
+            val col = when {
+                rpm > 6600f -> Color(0xFFEF4444)
+                rpm in 5750f..6450f -> Color(0xFF22C55E)
+                else -> RallyColors.Gold
+            }
+            drawArc(col, 160f, 220f * pct, false, topLeft, arcSize, style = Stroke(stroke * 0.72f, cap = StrokeCap.Round))
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 26.dp)) {
+            Text(
+                text = "${speedKmh.roundToInt()} KM/H",
+                fontFamily = BarlowCondensed,
+                fontWeight = FontWeight.Bold,
+                fontSize = 24.sp,
+                lineHeight = 22.sp,
+                color = RallyColors.TextMain
+            )
+            Text(
+                text = "V$gear · ${rpm.roundToInt()} RPM",
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 9.sp,
+                color = if (rpm in 5750f..6450f) Color(0xFF4ADE80) else RallyColors.TextMuted
+            )
         }
     }
 }
@@ -495,12 +640,13 @@ private fun HoldControlCircle(
     borderColor: Color,
     pressed: Boolean,
     tag: String,
+    modifier: Modifier = Modifier,
     onPressChange: (Boolean) -> Unit,
     content: @Composable () -> Unit
 ) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
+        modifier = modifier
             .size(size)
             .clip(CircleShape)
             .background(if (pressed) bgColor.copy(alpha = 0.72f) else bgColor)

@@ -1,15 +1,15 @@
 <resources>
-    <string name="app_name">Euro Rally</string>
-    <string name="brand_subtitle">BURKINA FASO · MOTORSPORT</string>
+    <string name="app_name">Euro Rally Pro</string>
+    <string name="brand_subtitle">BURKINA FASO · ARCADE PRO</string>
     <string name="boot_title_line1">PRÉPARE-TOI</string>
-    <string name="boot_title_line2">À ROULER.</string>
+    <string name="boot_title_line2">À DOMINER.</string>
     <string name="boot_enter_garage">ENTRER DANS LE GARAGE</string>
     <string name="boot_preparing">PRÉPARATION…</string>
-    <string name="garage_play">JOUER / COURIR</string>
+    <string name="garage_play">COURSE</string>
     <string name="garage_buy">ACHETER</string>
     <string name="garage_locked">VERROUILLÉE</string>
     <string name="garage_tab_style">STYLE</string>
-    <string name="garage_tab_upgrades">UPGRADES</string>
+    <string name="garage_tab_upgrades">TUNING</string>
     <string name="garage_tab_modes">MODES</string>
     <string name="nav_settings">PARAMÈTRES</string>
     <string name="nav_tracks">CIRCUITS</string>

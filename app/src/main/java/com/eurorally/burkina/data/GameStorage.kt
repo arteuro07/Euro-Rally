@@ -15,12 +15,18 @@ class GameStorage(context: Context) {
         val raw = prefs.getString(KEY_GARAGE, null) ?: return defaultGarage()
         return runCatching {
             val decoded = json.decodeFromString<GarageSave>(raw)
-            val owned = decoded.owned.ifEmpty { listOf("skyline", "mustang") }.distinct()
+            val owned = (decoded.owned + listOf("bmw_e34", "mustang", "skyline"))
+                .filter { GameCatalog.CAR_BY_ID.containsKey(it) }
+                .distinct()
             val selected = if (owned.contains(decoded.selected)) decoded.selected else owned.first()
+            val spoilers = (decoded.unlockedSpoilers + listOf("none", "sport")).distinct()
+            val wraps = (decoded.unlockedWraps + listOf("clean", "stripes")).distinct()
             decoded.copy(
                 owned = owned,
+                unlockedSpoilers = spoilers,
+                unlockedWraps = wraps,
                 selected = selected,
-                selectedMode = if (decoded.selectedMode in listOf("street", "drift", "drag")) decoded.selectedMode else "street",
+                selectedMode = if (decoded.selectedMode in listOf("street", "drift", "drag", "time", "speedtrap", "airtime", "free")) decoded.selectedMode else "street",
                 selectedTrack = if (GameCatalog.TRACK_BY_ID.containsKey(decoded.selectedTrack)) decoded.selectedTrack else "sahel"
             )
         }.getOrElse { defaultGarage() }
@@ -59,11 +65,14 @@ class GameStorage(context: Context) {
 
     private fun defaultGarage(): GarageSave {
         val defaultPaints = GameCatalog.CAR_SPECS.associate {
-            it.id to CarPaint(color = it.defaultColor)
+            it.id to CarPaint(color = it.defaultColor, wrapId = if (it.carClass == CarClass.A) "stripes" else "clean")
         }
         return GarageSave(
-            cash = 5000,
-            owned = listOf("skyline", "mustang"),
+            cash = 6000,
+            gold = 40,
+            owned = listOf("bmw_e34", "mustang", "skyline"),
+            unlockedSpoilers = listOf("none", "sport"),
+            unlockedWraps = listOf("clean", "stripes"),
             selected = "skyline",
             selectedMode = "street",
             selectedTrack = "sahel",
@@ -73,8 +82,8 @@ class GameStorage(context: Context) {
     }
 
     companion object {
-        private const val KEY_GARAGE = "euroRallyGarage_v1"
-        private const val KEY_CAREER = "euroRallyCareer_v1"
+        private const val KEY_GARAGE = "euroRallyProGarage_v2"
+        private const val KEY_CAREER = "euroRallyProCareer_v2"
         private const val KEY_SETTINGS = "euro-ui-settings"
     }
 }

@@ -3,13 +3,11 @@ package com.eurorally.burkina.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -36,7 +34,7 @@ import com.eurorally.burkina.ui.theme.RallyColors
 @Composable
 fun ModalCardScaffold(
     title: String,
-    subtitle: String = "EURO RALLY BURKINA",
+    subtitle: String = "EURO RALLY PRO",
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
@@ -144,16 +142,16 @@ fun PauseOverlay(viewModel: GameViewModel) {
 @Composable
 fun FinishOverlay(result: FinishResult, viewModel: GameViewModel) {
     ModalCardScaffold(
-        title = "RÉSULTATS DE COURSE",
+        title = if (result.isBossVictory) "BOSS VAINCU !" else "RÉSULTATS DE COURSE",
         onClose = { viewModel.returnToGarage() },
-        modifier = Modifier.widthIn(max = 500.dp)
+        modifier = Modifier.widthIn(max = 520.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(RallyColors.Cash.copy(alpha = 0.12f))
-                .border(1.dp, RallyColors.Cash.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                .background(if (result.isBossVictory) RallyColors.PrimaryOrange.copy(alpha = 0.18f) else RallyColors.Cash.copy(alpha = 0.12f))
+                .border(1.dp, if (result.isBossVictory) RallyColors.PrimaryOrange else RallyColors.Cash.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
                 .padding(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -163,20 +161,34 @@ fun FinishOverlay(result: FinishResult, viewModel: GameViewModel) {
             } else if (result.stars > 0) {
                 Text("★".repeat(result.stars) + "☆".repeat(3 - result.stars), fontSize = 22.sp, color = RallyColors.Cash)
             }
+            if (result.bonusLabel.isNotEmpty()) {
+                Text(result.bonusLabel, style = MaterialTheme.typography.labelSmall, color = RallyColors.Gold)
+            }
             if (result.isRecord) {
                 Text("NOUVEAU RECORD !", style = MaterialTheme.typography.labelSmall, color = RallyColors.Nitro)
             }
-            Text(
-                text = "+${result.reward} CR",
-                fontFamily = BarlowCondensed,
-                fontWeight = FontWeight.Bold,
-                fontSize = 38.sp,
-                color = RallyColors.Cash
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "+${result.rewardCash} CR",
+                    fontFamily = BarlowCondensed,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 36.sp,
+                    color = RallyColors.Cash
+                )
+                Text(
+                    text = "+${result.rewardGold} OR",
+                    fontFamily = BarlowCondensed,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 30.sp,
+                    color = Color(0xFFFFD54F)
+                )
+            }
             Text(result.metricText, style = MaterialTheme.typography.labelLarge, color = RallyColors.TextMain)
         }
 
-        // Standings table
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -282,7 +294,7 @@ fun SettingsModal(state: AppUiState, viewModel: GameViewModel) {
                     viewModel.openModal(
                         ActiveModal.ConfirmDialog(
                             title = "EFFACER LA SAUVEGARDE ?",
-                            message = "Le Cash, les voitures achetées et les améliorations seront réinitialisés.",
+                            message = "Le Cash, l'Or, les voitures achetées et les améliorations seront réinitialisés.",
                             actionId = "reset_save"
                         )
                     )
@@ -319,7 +331,7 @@ private fun ChoiceChipButton(label: String, active: Boolean, modifier: Modifier 
         onClick = onClick,
         shape = RoundedCornerShape(10.dp),
         color = if (active) RallyColors.Nitro.copy(alpha = 0.2f) else RallyColors.SurfaceElevated,
-        border = androidx.compose.foundation.BorderStroke(1.dp, if (active) RallyColors.Nitro else RallyColors.BorderSubtle),
+        border = BorderStroke(1.dp, if (active) RallyColors.Nitro else RallyColors.BorderSubtle),
         modifier = modifier.heightIn(min = 48.dp)
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
@@ -340,20 +352,21 @@ fun TrackSelectModal(state: AppUiState, viewModel: GameViewModel) {
                         val recLabel = when (state.draftMode) {
                             "drift" -> state.career.bestDriftScores[recKey]?.let { "${it.toInt()} PTS" } ?: "—"
                             "drag" -> state.career.bestDragTimes[recKey]?.let { "%.2f S".format(it) } ?: "—"
+                            "airtime" -> state.career.bestAirTimes[recKey]?.let { "%.1f S".format(it) } ?: "—"
                             else -> state.career.bestTimes[recKey]?.let { "%.2f S".format(it) } ?: "—"
                         }
                         Surface(
                             onClick = { viewModel.updateDraftTrack(t.id) },
                             shape = RoundedCornerShape(12.dp),
                             color = if (active) RallyColors.Nitro.copy(alpha = 0.16f) else Color(0xFF0B111D),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, if (active) RallyColors.Nitro else RallyColors.BorderSubtle),
-                            modifier = Modifier.weight(1f).heightIn(min = 78.dp)
+                            border = BorderStroke(1.dp, if (active) RallyColors.Nitro else RallyColors.BorderSubtle),
+                            modifier = Modifier.weight(1f).heightIn(min = 82.dp)
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(t.label, fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
-                                Text("${t.surface} · ${t.difficulty}", style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = RallyColors.TextMuted)
+                                Text("${t.surface} · ${t.lengthLabel} · ${t.difficulty}", style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = RallyColors.TextMuted)
                                 Text("RECORD : $recLabel", style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = RallyColors.TextMuted)
-                                Text("+${t.reward} CR", style = MaterialTheme.typography.labelLarge, fontSize = 12.sp, color = RallyColors.Cash)
+                                Text("+${t.rewardCash} CR · +${t.rewardGold} OR", style = MaterialTheme.typography.labelLarge, fontSize = 12.sp, color = RallyColors.Cash)
                             }
                         }
                     }
@@ -384,24 +397,25 @@ fun TrackSelectModal(state: AppUiState, viewModel: GameViewModel) {
 @Composable
 fun CareerModal(state: AppUiState, viewModel: GameViewModel) {
     var tab by remember { mutableStateOf("story") }
-    val playerPR = remember(state.garage) {
-        GameCatalog.computeStats(state.garage.selected, state.garage).prRating
+    val playerStats = remember(state.garage) {
+        GameCatalog.computeStats(state.garage.selected, state.garage)
     }
 
     ModalCardScaffold(
-        title = "CARRIÈRE & MODES",
-        subtitle = "EURO RALLY BURKINA · PILOTE (PR $playerPR)",
+        title = "CARRIÈRE & DÉFIS",
+        subtitle = "EURO RALLY PRO · CLASSE ${playerStats.base.carClass.label} (PR ${playerStats.prRating})",
         onClose = { viewModel.closeModal() },
         modifier = Modifier.widthIn(max = 760.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChoiceChipButton("HISTOIRE", tab == "story", Modifier.weight(1f)) { tab = "story" }
+            ChoiceChipButton("CARRIÈRE", tab == "story", Modifier.weight(1f)) { tab = "story" }
             ChoiceChipButton("MODES RAPIDES", tab == "quick", Modifier.weight(1f)) { tab = "quick" }
             ChoiceChipButton("DÉFIS", tab == "challenge", Modifier.weight(1f)) { tab = "challenge" }
         }
 
         if (tab == "story") {
             GameCatalog.CAREER_CHAPTERS.forEach { ch ->
+                val classCol = Color(ch.recommendedClass.colorHex)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -411,8 +425,26 @@ fun CareerModal(state: AppUiState, viewModel: GameViewModel) {
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(ch.name, fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = RallyColors.Gold)
-                    Text("${ch.rival} · PR conseillé ${ch.recommendedPR} · +${ch.reward} CR", style = MaterialTheme.typography.labelSmall, color = RallyColors.TextMuted)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(ch.name, fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = RallyColors.Gold)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(classCol)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text("CLASSE ${ch.recommendedClass.label}", fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold, fontSize = 10.sp, color = Color(0xFF0A0D12))
+                        }
+                    }
+                    Text(
+                        "Boss : ${ch.bossName} · PR conseillé ${ch.recommendedPR} · +${ch.rewardCash} CR · +${ch.rewardGold} OR",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = RallyColors.TextMuted
+                    )
                     ch.eventIds.forEach { eid ->
                         val ev = GameCatalog.getCareerEvent(eid) ?: return@forEach
                         val unlocked = state.career.unlockedEvents.contains(ev.id) || state.career.completedEvents.contains(ev.id)
@@ -422,24 +454,25 @@ fun CareerModal(state: AppUiState, viewModel: GameViewModel) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(RallyColors.PanelSolid)
+                                .background(if (ev.isBoss) Color(0xFF2B1717) else RallyColors.PanelSolid)
+                                .border(1.dp, if (ev.isBoss) RallyColors.PrimaryOrange.copy(alpha = 0.6f) else Color.Transparent, RoundedCornerShape(8.dp))
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(ev.title, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
+                                Text(ev.title, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = if (ev.isBoss) RallyColors.Gold else Color.White)
                                 Text(
-                                    "${ev.mode.uppercase()} · ${ev.trackId} · ${"★".repeat(stars)}${"☆".repeat(3 - stars)} · +${ev.rewardCash} CR",
+                                    "${ev.mode.uppercase()} · ${ev.trackId} · ${"★".repeat(stars)}${"☆".repeat(3 - stars)} · +${ev.rewardCash} CR +${ev.rewardGold} OR",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontSize = 9.sp,
-                                    color = if (playerPR < ch.recommendedPR) RallyColors.Cash else RallyColors.TextMuted
+                                    color = if (playerStats.prRating < ch.recommendedPR) RallyColors.Cash else RallyColors.TextMuted
                                 )
                             }
                             Button(
                                 onClick = { viewModel.launchCareerEvent(ev) },
                                 enabled = unlocked,
-                                colors = ButtonDefaults.buttonColors(containerColor = RallyColors.PrimaryOrange),
+                                colors = ButtonDefaults.buttonColors(containerColor = if (ev.isBoss) Color(0xFFD93829) else RallyColors.PrimaryOrange),
                                 shape = RoundedCornerShape(8.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp),
                                 modifier = Modifier.heightIn(min = 48.dp)
@@ -465,7 +498,7 @@ fun CareerModal(state: AppUiState, viewModel: GameViewModel) {
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(item.title, fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color.White)
-                        Text("Circuit : ${GameCatalog.getTrack(item.trackId).label} · PR actuel : $playerPR", style = MaterialTheme.typography.labelSmall, color = RallyColors.TextMuted)
+                        Text("${item.subtitle} · ${GameCatalog.getTrack(item.trackId).label}", style = MaterialTheme.typography.labelSmall, color = RallyColors.TextMuted)
                     }
                     Button(
                         onClick = { viewModel.launchQuickMode(item) },
@@ -483,9 +516,14 @@ fun CareerModal(state: AppUiState, viewModel: GameViewModel) {
 
 @Composable
 fun ShopCashModal(viewModel: GameViewModel) {
-    ModalCardScaffold(title = "CRÉDITS CASH", onClose = { viewModel.closeModal() }, modifier = Modifier.widthIn(max = 420.dp)) {
+    ModalCardScaffold(title = "CASH & OR", onClose = { viewModel.closeModal() }, modifier = Modifier.widthIn(max = 440.dp)) {
         Text(
-            "Les crédits se gagnent en terminant les courses, les événements de Carrière et les défis.",
+            "Le Cash (CR) sert à acheter les voitures et les améliorations Moteur, Turbo, Boîte, Pneus, Châssis et Nitro.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = RallyColors.TextMain
+        )
+        Text(
+            "L'Or (OR) se gagne en terminant les courses, les défis (Time Trial, Radar, Sauts) et en battant les Boss de Carrière. Il débloque les supercars de classe B/A, les ailerons GT/Rallye et les wraps exclusifs.",
             style = MaterialTheme.typography.bodyMedium,
             color = RallyColors.TextMuted
         )
@@ -547,7 +585,7 @@ fun ToastBanner(toast: ToastMessage?, modifier: Modifier = Modifier) {
             Surface(
                 shape = RoundedCornerShape(999.dp),
                 color = RallyColors.PanelSolid,
-                border = androidx.compose.foundation.BorderStroke(1.dp, borderCol)
+                border = BorderStroke(1.dp, borderCol)
             ) {
                 Text(
                     text = it.text,

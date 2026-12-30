@@ -86,7 +86,7 @@ fun BootScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "EURO",
+                        text = "EURO RALLY",
                         fontFamily = BarlowCondensed,
                         fontWeight = FontWeight.Bold,
                         fontSize = 22.sp,
@@ -94,7 +94,7 @@ fun BootScreen(
                         color = RallyColors.TextMain
                     )
                     Text(
-                        text = "RALLY",
+                        text = "PRO",
                         fontFamily = BarlowCondensed,
                         fontWeight = FontWeight.Bold,
                         fontSize = 22.sp,
